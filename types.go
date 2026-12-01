@@ -1,34 +1,125 @@
 package ziph
 
-type MessageEnvelope struct {
-	Data  any       `json:"data"`
-	Error *APIError `json:"error"`
-	Meta  Meta      `json:"meta"`
+type ChannelType string
+
+const (
+	ChannelTypeWhatsApp ChannelType = "whatsapp"
+	ChannelTypeSMS      ChannelType = "sms"
+)
+
+type MessageStatus string
+
+const (
+	MessageStatusProcessing MessageStatus = "processing"
+	MessageStatusAccepted   MessageStatus = "accepted"
+	MessageStatusDelivered  MessageStatus = "delivered"
+	MessageStatusRead       MessageStatus = "read"
+	MessageStatusFailed     MessageStatus = "failed"
+	MessageStatusUnknown    MessageStatus = "unknown"
+)
+
+// Message is a send result. Acceptance does not confirm delivery.
+type Message struct {
+	ID                string        `json:"id"`
+	ChannelID         *string       `json:"channel_id"`
+	ChannelType       ChannelType   `json:"channel_type"`
+	RecipientMasked   string        `json:"recipient_masked"`
+	Status            MessageStatus `json:"status"`
+	ProviderMessageID *string       `json:"provider_message_id"`
+	FailureCode       *string       `json:"failure_code"`
+	CreatedAt         string        `json:"created_at"`
+	UpdatedAt         string        `json:"updated_at"`
 }
 
+type MessageEnvelope struct {
+	Data Message `json:"data"`
+	Meta Meta    `json:"meta"`
+}
+
+type ActionType string
+
+const (
+	ActionTypeReply ActionType = "reply"
+	ActionTypeURL   ActionType = "url"
+	ActionTypeCopy  ActionType = "copy"
+	ActionTypeCall  ActionType = "call"
+)
+
+// MessageAction uses only the fields for its type: ID for reply, URL for url,
+// Code for copy, or PhoneNumber for call. An omitted type means reply.
+// WhatsApp text and image messages allow 1–3 actions, with 1–25 character labels.
+type MessageAction struct {
+	Type        ActionType `json:"type,omitempty"`
+	ID          string     `json:"id,omitempty"`
+	Label       string     `json:"label"`
+	URL         string     `json:"url,omitempty"`
+	Code        string     `json:"code,omitempty"`
+	PhoneNumber string     `json:"phone_number,omitempty"`
+}
+
+// MessageImage references a public JPEG or PNG, up to 5 MiB, without redirects.
+// Use Caption (up to 4096 bytes) instead of top-level Text.
+type MessageImage struct {
+	URL     string `json:"url"`
+	Caption string `json:"caption,omitempty"`
+}
+
+type MenuOption struct {
+	ID          string `json:"id"`
+	Label       string `json:"label"`
+	Description string `json:"description,omitempty"`
+}
+
+type MenuGroup struct {
+	Label   string       `json:"label"`
+	Options []MenuOption `json:"options"`
+}
+
+// MessageMenu requires exactly one of Options or Groups, with 1–10 options total.
+// Labels allow 1–20 characters for the opener and 1–24 for groups/options;
+// descriptions allow up to 72. IDs must be unique and 1–128 UTF-8 bytes.
+type MessageMenu struct {
+	Label   string       `json:"label"`
+	Options []MenuOption `json:"options,omitzero"`
+	Groups  []MenuGroup  `json:"groups,omitzero"`
+}
+
+// SendMessageInput supports SMS text or WhatsApp text, image, or menu messages.
+// ChannelType is required. SMS is text-only and must omit ChannelID.
+// WhatsApp uses the default channel when ChannelID is nil.
+// Content and combinations are validated by the API, not the SDK.
 type SendMessageInput struct {
-	To             string `json:"to"`
-	ChannelType    string `json:"channel_type,omitempty"`
-	Text           string `json:"text,omitempty"`
-	IdempotencyKey string `json:"-"`
+	To             string          `json:"to"`
+	ChannelType    ChannelType     `json:"channel_type"`
+	ChannelID      *string         `json:"channel_id,omitempty"`
+	Text           string          `json:"text,omitempty"`
+	Actions        []MessageAction `json:"actions,omitzero"`
+	Image          *MessageImage   `json:"image,omitempty"`
+	Menu           *MessageMenu    `json:"menu,omitempty"`
+	IdempotencyKey string          `json:"-"`
 }
 
 type SendTextInput struct {
-	To             string `json:"to"`
-	ChannelType    string `json:"channel_type,omitempty"`
-	Text           string `json:"text"`
-	IdempotencyKey string `json:"-"`
+	To             string          `json:"to"`
+	ChannelType    ChannelType     `json:"channel_type"`
+	ChannelID      *string         `json:"channel_id,omitempty"`
+	Text           string          `json:"text"`
+	Actions        []MessageAction `json:"actions,omitzero"`
+	IdempotencyKey string          `json:"-"`
 }
 
 type SendImageInput struct {
-	To             string `json:"to"`
-	Image          any    `json:"image"`
-	IdempotencyKey string `json:"-"`
+	To             string          `json:"to"`
+	ChannelID      *string         `json:"channel_id,omitempty"`
+	Image          MessageImage    `json:"image"`
+	Actions        []MessageAction `json:"actions,omitzero"`
+	IdempotencyKey string          `json:"-"`
 }
 
 type SendMenuInput struct {
-	To             string `json:"to"`
-	Text           string `json:"text"`
-	Menu           any    `json:"menu"`
-	IdempotencyKey string `json:"-"`
+	To             string      `json:"to"`
+	ChannelID      *string     `json:"channel_id,omitempty"`
+	Text           string      `json:"text"`
+	Menu           MessageMenu `json:"menu"`
+	IdempotencyKey string      `json:"-"`
 }

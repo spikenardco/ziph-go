@@ -49,8 +49,10 @@ func NewClient(apiKey string, opts ...Option) (*Client, error) {
 	return client, nil
 }
 
-func (c *Client) SendMessage(ctx context.Context, idempotencyKey string, input any) (*MessageEnvelope, error) {
-	if strings.TrimSpace(idempotencyKey) == "" {
+// SendMessage sends once, without automatic retries. Reuse the same key and
+// unchanged input when retrying an uncertain outcome. The key is header-only.
+func (c *Client) SendMessage(ctx context.Context, input SendMessageInput) (*MessageEnvelope, error) {
+	if strings.TrimSpace(input.IdempotencyKey) == "" {
 		return nil, fmt.Errorf("ziph: idempotency key must not be empty")
 	}
 
@@ -67,7 +69,7 @@ func (c *Client) SendMessage(ctx context.Context, idempotencyKey string, input a
 
 	req.Header.Set("Authorization", "Bearer "+c.apiKey)
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Idempotency-Key", idempotencyKey)
+	req.Header.Set("Idempotency-Key", input.IdempotencyKey)
 
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {

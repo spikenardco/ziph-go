@@ -2,57 +2,26 @@ package ziph
 
 import "context"
 
-func (c *Client) SendText(
-	ctx context.Context,
-	input SendTextInput,
-) (*MessageEnvelope, error) {
-
-	key := input.IdempotencyKey
-	input.IdempotencyKey = ""
-
-	return c.SendMessage(ctx, key, input)
+// SendText sends WhatsApp or SMS text. ChannelType and Text are required.
+func (c *Client) SendText(ctx context.Context, input SendTextInput) (*MessageEnvelope, error) {
+	return c.SendMessage(ctx, SendMessageInput{
+		To: input.To, ChannelType: input.ChannelType, ChannelID: input.ChannelID,
+		Text: input.Text, Actions: input.Actions, IdempotencyKey: input.IdempotencyKey,
+	})
 }
 
-func (c *Client) SendImage(
-	ctx context.Context,
-	input SendImageInput,
-) (*MessageEnvelope, error) {
-
-	key := input.IdempotencyKey
-	input.IdempotencyKey = ""
-
-	request := struct {
-		To          string `json:"to"`
-		ChannelType string `json:"channel_type"`
-		Image       any    `json:"image"`
-	}{
-		To:          input.To,
-		ChannelType: "whatsapp",
-		Image:       input.Image,
-	}
-
-	return c.SendMessage(ctx, key, request)
+// SendImage sends a WhatsApp image. Use Image.Caption for accompanying text.
+func (c *Client) SendImage(ctx context.Context, input SendImageInput) (*MessageEnvelope, error) {
+	return c.SendMessage(ctx, SendMessageInput{
+		To: input.To, ChannelType: ChannelTypeWhatsApp, ChannelID: input.ChannelID,
+		Image: &input.Image, Actions: input.Actions, IdempotencyKey: input.IdempotencyKey,
+	})
 }
 
-func (c *Client) SendMenu(
-	ctx context.Context,
-	input SendMenuInput,
-) (*MessageEnvelope, error) {
-
-	key := input.IdempotencyKey
-	input.IdempotencyKey = ""
-
-	request := struct {
-		To          string `json:"to"`
-		ChannelType string `json:"channel_type"`
-		Text        string `json:"text"`
-		Menu        any    `json:"menu"`
-	}{
-		To:          input.To,
-		ChannelType: "whatsapp",
-		Text:        input.Text,
-		Menu:        input.Menu,
-	}
-
-	return c.SendMessage(ctx, key, request)
+// SendMenu sends a WhatsApp menu. Both Text and Menu are required.
+func (c *Client) SendMenu(ctx context.Context, input SendMenuInput) (*MessageEnvelope, error) {
+	return c.SendMessage(ctx, SendMessageInput{
+		To: input.To, ChannelType: ChannelTypeWhatsApp, ChannelID: input.ChannelID,
+		Text: input.Text, Menu: &input.Menu, IdempotencyKey: input.IdempotencyKey,
+	})
 }
