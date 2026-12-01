@@ -5,7 +5,7 @@ import (
 	"reflect"
 	"testing"
 
-	"ziph"
+	"github.com/spikenardco/ziph-go"
 )
 
 func TestMessageReceivedEvent(t *testing.T) {

@@ -1,15 +1,11 @@
 # ziph-go
 
 A server-side Go SDK for sending WhatsApp and SMS messages with
-[Ziph](https://ziph.dev). No third-party dependencies. Requires Go 1.26.1 or newer.
+[Ziph](https://ziph.dev). No third-party dependencies. Requires Go 1.22 or newer.
 
 Like `ziphjs`, this SDK covers sending messages and typing incoming webhooks.
 It does not list messages, fetch their status, manage channels, or configure
 webhooks. Base64 images, documents, audio, and video are not supported.
-
-The module is currently named `ziph` for local development. Set its published
-repository module path before distributing it; the examples below use the
-current `ziph` import path.
 
 ## Quick start
 
@@ -27,7 +23,7 @@ import (
     "os"
     "time"
 
-    "ziph"
+    "github.com/spikenardco/ziph-go"
 )
 
 func main() {
