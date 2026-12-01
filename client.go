@@ -1,0 +1,115 @@
+package ziph
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/url"
+	"strings"
+)
+
+const defaultBaseURL = "https://api.ziph.dev"
+
+type Client struct {
+	apiKey  string
+	baseURL string
+}
+
+func NewClient(apiKey string, opts ...Option) (*Client, error) {
+	if strings.TrimSpace(apiKey) == "" {
+		return nil, fmt.Errorf("ziph: api key must not be empty")
+	}
+
+	client := &Client{
+		apiKey:  apiKey,
+		baseURL: defaultBaseURL,
+	}
+
+	for _, opt := range opts {
+		opt(client)
+	}
+
+	parsed, err := url.Parse(client.baseURL)
+	if err != nil {
+		return nil, fmt.Errorf("ziph: invalid base URL: %w", err)
+	}
+
+	if parsed.Scheme != "http" && parsed.Scheme != "https" {
+		return nil, fmt.Errorf("ziph: base URL must use HTTP or HTTPS")
+	}
+
+	if parsed.Host == "" {
+		return nil, fmt.Errorf("ziph: base URL must include a host")
+	}
+
+	client.baseURL = strings.TrimRight(client.baseURL, "/")
+
+	return client, nil
+}
+
+func (c *Client) SendMessage(ctx context.Context, idempotencyKey string, input any) (*MessageEnvelope, error) {
+	if strings.TrimSpace(idempotencyKey) == "" {
+		return nil, fmt.Errorf("ziph: idempotency key must not be empty")
+	}
+
+	body, err := json.Marshal(input)
+	if err != nil {
+		return nil, fmt.Errorf("ziph: encoding request: %w", err)
+	}
+
+	endpoint := c.baseURL + "/v1/messages"
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
+	if err != nil {
+		return nil, fmt.Errorf("ziph: creating request: %w", err)
+	}
+
+	req.Header.Set("Authorization", "Bearer "+c.apiKey)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Idempotency-Key", idempotencyKey)
+
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		// Network errors remain unwrapped as API errors.
+		return nil, err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return nil, decodeAPIError(resp)
+	}
+
+	var envelope MessageEnvelope
+	if err := json.NewDecoder(resp.Body).Decode(&envelope); err != nil {
+		return nil, fmt.Errorf("ziph: decoding response: %w", err)
+	}
+
+	return &envelope, nil
+}
+
+func decodeAPIError(resp *http.Response) error {
+	var body struct {
+		Data  any       `json:"data"`
+		Error *APIError `json:"error"`
+		Meta  *Meta     `json:"meta"`
+	}
+
+	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+		return fmt.Errorf("ziph: invalid API response (HTTP %d)", resp.StatusCode)
+	}
+
+	if body.Data != nil || body.Error == nil || strings.TrimSpace(body.Error.Code) == "" || strings.TrimSpace(body.Error.Message) == "" || body.Meta == nil || strings.TrimSpace(body.Meta.Timestamp) == "" {
+		return fmt.Errorf("ziph: invalid API response (HTTP %d)", resp.StatusCode)
+	}
+
+	return &Error{
+		Status:  resp.StatusCode,
+		Code:    body.Error.Code,
+		Message: body.Error.Message,
+		Meta:    body.Meta,
+	}
+}
+
+// Keep this import useful if you later implement bounded response reading.
+// io is intentionally not needed in the minimal implementation.
