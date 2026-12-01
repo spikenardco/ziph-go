@@ -1,6 +1,7 @@
 package ziph_test
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -10,6 +11,102 @@ import (
 
 	"ziph"
 )
+
+func TestNewClient(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name string
+		key  string
+		opts []ziph.Option
+	}{
+		{"empty key", "", nil},
+		{"blank key", " \t", nil},
+		{"unsupported scheme", "test-key", []ziph.Option{ziph.WithBaseURL("ftp://example.com")}},
+		{"missing host", "test-key", []ziph.Option{ziph.WithBaseURL("https:///missing")}},
+		{"malformed URL", "test-key", []ziph.Option{ziph.WithBaseURL("https://%")}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if _, err := ziph.NewClient(tt.key, tt.opts...); err == nil {
+				t.Fatal("invalid options accepted")
+			}
+		})
+	}
+	if _, err := ziph.NewClient("test-key"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSendMessageRejectsRedirects(t *testing.T) {
+	for _, status := range []int{301, 302, 303, 307, 308} {
+		t.Run(fmt.Sprint(status), func(t *testing.T) {
+			t.Parallel()
+			var redirected atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/v1/messages" {
+					http.Redirect(w, r, "/redirected", status)
+					return
+				}
+				redirected.Add(1)
+				fmt.Fprint(w, `{"data":{"id":"unexpected"},"meta":{"timestamp":"now"}}`)
+			}))
+			defer server.Close()
+			client, err := ziph.NewClient("test-key", ziph.WithBaseURL(server.URL))
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = client.SendMessage(t.Context(), ziph.SendMessageInput{IdempotencyKey: "order-42"})
+			var apiErr *ziph.Error
+			if err == nil || errors.As(err, &apiErr) || redirected.Load() != 0 {
+				t.Fatalf("error = %v, redirected requests = %d, want rejection without following", err, redirected.Load())
+			}
+		})
+	}
+}
+
+func TestSendMessageCancellation(t *testing.T) {
+	t.Parallel()
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+	}))
+	defer server.Close()
+	client, err := ziph.NewClient("test-key", ziph.WithBaseURL(server.URL))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	_, err = client.SendMessage(ctx, ziph.SendMessageInput{IdempotencyKey: "order-42"})
+	var apiErr *ziph.Error
+	if !errors.Is(err, context.Canceled) || errors.As(err, &apiErr) || calls.Load() != 0 {
+		t.Fatalf("error = %v, requests = %d, want unwrapped cancellation and no request", err, calls.Load())
+	}
+}
+
+func TestSendMessageMalformedSuccess(t *testing.T) {
+	for _, tt := range []struct{ name, body string }{
+		{"HTML", "<html>Unexpected proxy response</html>"},
+		{"truncated JSON", `{"data":`},
+		{"trailing JSON", `{"data":{"id":"msg-42"},"meta":{"timestamp":"now"}} {}`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				fmt.Fprint(w, tt.body)
+			}))
+			defer server.Close()
+			client, err := ziph.NewClient("test-key", ziph.WithBaseURL(server.URL))
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = client.SendMessage(t.Context(), ziph.SendMessageInput{IdempotencyKey: "order-42"})
+			var apiErr *ziph.Error
+			if err == nil || errors.As(err, &apiErr) {
+				t.Fatalf("error = %v, want non-API decoding error", err)
+			}
+		})
+	}
+}
 
 func TestSendMessageErrors(t *testing.T) {
 	tests := []struct {

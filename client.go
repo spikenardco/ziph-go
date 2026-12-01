@@ -14,8 +14,9 @@ import (
 const defaultBaseURL = "https://api.ziph.dev"
 
 type Client struct {
-	apiKey  string
-	baseURL string
+	apiKey     string
+	baseURL    string
+	httpClient http.Client
 }
 
 func NewClient(apiKey string, opts ...Option) (*Client, error) {
@@ -26,6 +27,11 @@ func NewClient(apiKey string, opts ...Option) (*Client, error) {
 	client := &Client{
 		apiKey:  apiKey,
 		baseURL: defaultBaseURL,
+		httpClient: http.Client{
+			CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
+				return fmt.Errorf("ziph: redirects are not allowed")
+			},
+		},
 	}
 
 	for _, opt := range opts {
@@ -72,7 +78,7 @@ func (c *Client) SendMessage(ctx context.Context, input SendMessageInput) (*Mess
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Idempotency-Key", input.IdempotencyKey)
 
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := c.httpClient.Do(req)
 	if err != nil {
 		// Network errors remain unwrapped as API errors.
 		return nil, err
@@ -84,8 +90,12 @@ func (c *Client) SendMessage(ctx context.Context, input SendMessageInput) (*Mess
 	}
 
 	var envelope MessageEnvelope
-	if err := json.NewDecoder(resp.Body).Decode(&envelope); err != nil {
+	decoder := json.NewDecoder(resp.Body)
+	if err := decoder.Decode(&envelope); err != nil {
 		return nil, fmt.Errorf("ziph: decoding response: %w", err)
+	}
+	if decoder.Decode(new(any)) != io.EOF {
+		return nil, fmt.Errorf("ziph: decoding response: expected exactly one JSON value")
 	}
 
 	return &envelope, nil
