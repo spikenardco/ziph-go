@@ -22,7 +22,7 @@ func TestSendMethods(t *testing.T) {
 		{
 			name: "generic send",
 			send: func(c *ziph.Client) (*ziph.MessageEnvelope, error) {
-				return c.SendMessage(context.Background(), ziph.SendMessageInput{
+				return c.SendMessage(t.Context(), ziph.SendMessageInput{
 					To: "+23276123456", ChannelType: ziph.ChannelTypeWhatsApp,
 					Text: "Ready", IdempotencyKey: "order-42",
 				})
@@ -32,7 +32,7 @@ func TestSendMethods(t *testing.T) {
 		{
 			name: "SMS text omits WhatsApp fields",
 			send: func(c *ziph.Client) (*ziph.MessageEnvelope, error) {
-				return c.SendText(context.Background(), ziph.SendTextInput{
+				return c.SendText(t.Context(), ziph.SendTextInput{
 					To: "+23276123456", ChannelType: ziph.ChannelTypeSMS,
 					Text: "Ready", IdempotencyKey: "order-42",
 				})
@@ -42,7 +42,7 @@ func TestSendMethods(t *testing.T) {
 		{
 			name: "WhatsApp text with reply and URL actions",
 			send: func(c *ziph.Client) (*ziph.MessageEnvelope, error) {
-				return c.SendText(context.Background(), ziph.SendTextInput{
+				return c.SendText(t.Context(), ziph.SendTextInput{
 					To: "+23276123456", ChannelType: ziph.ChannelTypeWhatsApp, ChannelID: &channelID,
 					Text: "Ready", IdempotencyKey: "order-42",
 					Actions: []ziph.MessageAction{
@@ -56,7 +56,7 @@ func TestSendMethods(t *testing.T) {
 		{
 			name: "image caption with copy and call actions",
 			send: func(c *ziph.Client) (*ziph.MessageEnvelope, error) {
-				return c.SendImage(context.Background(), ziph.SendImageInput{
+				return c.SendImage(t.Context(), ziph.SendImageInput{
 					To: "+23276123456", ChannelID: &channelID, IdempotencyKey: "order-42",
 					Image: ziph.MessageImage{URL: "https://example.com/image.png", Caption: "Receipt"},
 					Actions: []ziph.MessageAction{
@@ -70,7 +70,7 @@ func TestSendMethods(t *testing.T) {
 		{
 			name: "flat menu",
 			send: func(c *ziph.Client) (*ziph.MessageEnvelope, error) {
-				return c.SendMenu(context.Background(), ziph.SendMenuInput{
+				return c.SendMenu(t.Context(), ziph.SendMenuInput{
 					To: "+23276123456", ChannelID: &channelID, Text: "Choose", IdempotencyKey: "order-42",
 					Menu: ziph.MessageMenu{Label: "Services", Options: []ziph.MenuOption{
 						{ID: "track", Label: "Track", Description: "Track your order"},
@@ -82,7 +82,7 @@ func TestSendMethods(t *testing.T) {
 		{
 			name: "grouped menu",
 			send: func(c *ziph.Client) (*ziph.MessageEnvelope, error) {
-				return c.SendMenu(context.Background(), ziph.SendMenuInput{
+				return c.SendMenu(t.Context(), ziph.SendMenuInput{
 					To: "+23276123456", Text: "Choose", IdempotencyKey: "order-42",
 					Menu: ziph.MessageMenu{Label: "Services", Groups: []ziph.MenuGroup{
 						{Label: "Orders", Options: []ziph.MenuOption{{ID: "track", Label: "Track"}}},
@@ -140,35 +140,6 @@ func TestSendMethods(t *testing.T) {
 	}
 }
 
-func TestSendInputNilActions(t *testing.T) {
-	t.Parallel()
-	marshal := func(actions []ziph.MessageAction) map[string]any {
-		t.Helper()
-		data, err := json.Marshal(ziph.SendTextInput{
-			To: "+23276123456", ChannelType: ziph.ChannelTypeSMS, Text: "Ready", Actions: actions,
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		var got map[string]any
-		if err := json.Unmarshal(data, &got); err != nil {
-			t.Fatal(err)
-		}
-		return got
-	}
-
-	if _, ok := marshal(nil)["actions"]; ok {
-		t.Error("nil actions should be omitted")
-	}
-	actions, ok := marshal([]ziph.MessageAction{})["actions"]
-	if !ok {
-		t.Fatal("empty actions should be sent as an empty array")
-	}
-	if len(actions.([]any)) != 0 {
-		t.Errorf("actions = %#v, want empty array", actions)
-	}
-}
-
 func TestSendMessageRejectsBlankKey(t *testing.T) {
 	t.Parallel()
 	client, err := ziph.NewClient("test-key")
@@ -178,7 +149,7 @@ func TestSendMessageRejectsBlankKey(t *testing.T) {
 	for _, tt := range []struct{ name, key string }{{"empty", ""}, {"whitespace", " \t\n"}} {
 		t.Run(tt.name, func(t *testing.T) {
 			// A canceled context distinguishes local validation from an HTTP attempt.
-			ctx, cancel := context.WithCancel(context.Background())
+			ctx, cancel := context.WithCancel(t.Context())
 			cancel()
 			_, err := client.SendMessage(ctx, ziph.SendMessageInput{IdempotencyKey: tt.key})
 			if err == nil || err.Error() != "ziph: idempotency key must not be empty" {

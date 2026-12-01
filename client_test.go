@@ -54,7 +54,7 @@ func TestSendMessageRejectsRedirects(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			_, err = client.SendMessage(context.Background(), ziph.SendMessageInput{IdempotencyKey: "order-42"})
+			_, err = client.SendMessage(t.Context(), ziph.SendMessageInput{IdempotencyKey: "order-42"})
 			var apiErr *ziph.Error
 			if err == nil || errors.As(err, &apiErr) || redirected.Load() != 0 {
 				t.Fatalf("error = %v, redirected requests = %d, want rejection without following", err, redirected.Load())
@@ -74,7 +74,7 @@ func TestSendMessageCancellation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	_, err = client.SendMessage(ctx, ziph.SendMessageInput{IdempotencyKey: "order-42"})
 	var apiErr *ziph.Error
@@ -99,7 +99,7 @@ func TestSendMessageMalformedSuccess(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			_, err = client.SendMessage(context.Background(), ziph.SendMessageInput{IdempotencyKey: "order-42"})
+			_, err = client.SendMessage(t.Context(), ziph.SendMessageInput{IdempotencyKey: "order-42"})
 			var apiErr *ziph.Error
 			if err == nil || errors.As(err, &apiErr) {
 				t.Fatalf("error = %v, want non-API decoding error", err)
@@ -142,7 +142,7 @@ func TestSendMessageErrors(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			_, err = client.SendMessage(context.Background(), ziph.SendMessageInput{IdempotencyKey: "order-42"})
+			_, err = client.SendMessage(t.Context(), ziph.SendMessageInput{IdempotencyKey: "order-42"})
 			var apiErr *ziph.Error
 			if errors.As(err, &apiErr) != tt.apiErr {
 				t.Fatalf("error = %v (%T), want API error: %v", err, err, tt.apiErr)

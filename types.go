@@ -1,7 +1,5 @@
 package ziph
 
-import "encoding/json"
-
 type ChannelType string
 
 const (
@@ -124,47 +122,4 @@ type SendMenuInput struct {
 	Text           string      `json:"text"`
 	Menu           MessageMenu `json:"menu"`
 	IdempotencyKey string      `json:"-"`
-}
-
-// The omitzero option requires Go 1.24. These marshalers keep Go 1.22 support
-// while preserving the documented behavior: nil slices are omitted, while
-// explicitly empty slices are sent as empty arrays.
-
-func (m MessageMenu) MarshalJSON() ([]byte, error) {
-	type alias MessageMenu
-	return marshalDropNil(alias(m), "options", "groups")
-}
-
-func (s SendMessageInput) MarshalJSON() ([]byte, error) {
-	type alias SendMessageInput
-	return marshalDropNil(alias(s), "actions")
-}
-
-func (s SendTextInput) MarshalJSON() ([]byte, error) {
-	type alias SendTextInput
-	return marshalDropNil(alias(s), "actions")
-}
-
-func (s SendImageInput) MarshalJSON() ([]byte, error) {
-	type alias SendImageInput
-	return marshalDropNil(alias(s), "actions")
-}
-
-// marshalDropNil marshals v and drops the named fields when they encode as
-// null. Callers pass an alias type so json.Marshal does not recurse.
-func marshalDropNil(v any, fields ...string) ([]byte, error) {
-	raw, err := json.Marshal(v)
-	if err != nil {
-		return nil, err
-	}
-	var obj map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &obj); err != nil {
-		return nil, err
-	}
-	for _, field := range fields {
-		if string(obj[field]) == "null" {
-			delete(obj, field)
-		}
-	}
-	return json.Marshal(obj)
 }
