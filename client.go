@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"strings"
@@ -92,26 +93,38 @@ func (c *Client) SendMessage(ctx context.Context, input SendMessageInput) (*Mess
 
 func decodeAPIError(resp *http.Response) error {
 	var body struct {
-		Data  any       `json:"data"`
-		Error *APIError `json:"error"`
-		Meta  *Meta     `json:"meta"`
+		Data  json.RawMessage `json:"data"`
+		Error *APIError       `json:"error"`
+		Meta  *struct {
+			Timestamp *string         `json:"timestamp"`
+			RequestID json.RawMessage `json:"request_id"`
+		} `json:"meta"`
 	}
 
-	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+	decoder := json.NewDecoder(resp.Body)
+	if err := decoder.Decode(&body); err != nil {
 		return fmt.Errorf("ziph: invalid API response (HTTP %d)", resp.StatusCode)
 	}
 
-	if body.Data != nil || body.Error == nil || strings.TrimSpace(body.Error.Code) == "" || strings.TrimSpace(body.Error.Message) == "" || body.Meta == nil || strings.TrimSpace(body.Meta.Timestamp) == "" {
+	if string(body.Data) != "null" || body.Error == nil || strings.TrimSpace(string(body.Error.Code)) == "" ||
+		strings.TrimSpace(body.Error.Message) == "" || body.Meta == nil || body.Meta.Timestamp == nil ||
+		decoder.Decode(new(any)) != io.EOF {
 		return fmt.Errorf("ziph: invalid API response (HTTP %d)", resp.StatusCode)
+	}
+
+	meta := &Meta{Timestamp: *body.Meta.Timestamp}
+	if body.Meta.RequestID != nil {
+		var requestID *string
+		if err := json.Unmarshal(body.Meta.RequestID, &requestID); err != nil || requestID == nil {
+			return fmt.Errorf("ziph: invalid API response (HTTP %d)", resp.StatusCode)
+		}
+		meta.RequestID = *requestID
 	}
 
 	return &Error{
 		Status:  resp.StatusCode,
 		Code:    body.Error.Code,
 		Message: body.Error.Message,
-		Meta:    body.Meta,
+		Meta:    meta,
 	}
 }
-
-// Keep this import useful if you later implement bounded response reading.
-// io is intentionally not needed in the minimal implementation.
