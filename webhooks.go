@@ -1,5 +1,70 @@
 package ziph
 
+import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// VerifyWebhook authenticates the exact raw body using the endpoint signing
+// secret (not the API key). It requires a single X-Ziph-Timestamp header in Unix
+// seconds within five minutes of the current time, and a single X-Ziph-Signature
+// header containing sha256= followed by 64 lowercase hexadecimal digits.
+// It does not decode or validate the body, or deduplicate events. Keep the
+// receiver's clock synchronized and verify before decoding or processing.
+func VerifyWebhook(body []byte, headers http.Header, signingSecret string) error {
+	if strings.TrimSpace(signingSecret) == "" {
+		return fmt.Errorf("ziph: webhook signing secret must not be empty")
+	}
+	if len(headers.Values("X-Ziph-Timestamp")) != 1 || len(headers.Values("X-Ziph-Signature")) != 1 {
+		return fmt.Errorf("ziph: webhook requires exactly one timestamp and signature header")
+	}
+	timestamp := headers.Get("X-Ziph-Timestamp")
+	if timestamp == "" {
+		return fmt.Errorf("ziph: invalid webhook timestamp")
+	}
+	for _, digit := range timestamp {
+		if digit < '0' || digit > '9' {
+			return fmt.Errorf("ziph: invalid webhook timestamp")
+		}
+	}
+	seconds, err := strconv.ParseInt(timestamp, 10, 64)
+	if err != nil {
+		return fmt.Errorf("ziph: invalid webhook timestamp")
+	}
+	age := time.Since(time.Unix(seconds, 0))
+	if age < -5*time.Minute || age > 5*time.Minute {
+		return fmt.Errorf("ziph: webhook timestamp outside five-minute tolerance")
+	}
+
+	signature := headers.Get("X-Ziph-Signature")
+	if len(signature) != len("sha256=")+sha256.Size*2 || !strings.HasPrefix(signature, "sha256=") {
+		return fmt.Errorf("ziph: invalid webhook signature")
+	}
+	digest := strings.TrimPrefix(signature, "sha256=")
+	for _, digit := range digest {
+		if !(digit >= '0' && digit <= '9' || digit >= 'a' && digit <= 'f') {
+			return fmt.Errorf("ziph: invalid webhook signature")
+		}
+	}
+	received, err := hex.DecodeString(digest)
+	if err != nil {
+		return fmt.Errorf("ziph: invalid webhook signature")
+	}
+	mac := hmac.New(sha256.New, []byte(signingSecret))
+	mac.Write([]byte(timestamp + "."))
+	mac.Write(body)
+	if !hmac.Equal(received, mac.Sum(nil)) {
+		return fmt.Errorf("ziph: webhook signature mismatch")
+	}
+	return nil
+}
+
 type SelectionSource string
 
 const (

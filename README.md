@@ -3,15 +3,18 @@
 A server-side Go SDK for sending WhatsApp and SMS messages with
 [Ziph](https://ziph.dev). No third-party dependencies. Requires Go 1.24 or newer.
 
-Like `ziphjs`, this SDK covers sending messages and typing incoming webhooks.
-It does not list messages, fetch their status, manage channels, or configure
-webhooks. Base64 images, documents, audio, and video are not supported.
+Supports text, WhatsApp images and menus, and incoming webhook verification.
+
+## Install
+
+```sh
+go get github.com/spikenardco/ziph-go@v0.2.0
+```
 
 ## Quick start
 
-Keep `ZIPH_API_KEY` in your server environment, not in source control or browser
-code. Reuse a client across requests. Every send accepts a context; set a deadline
-to bound how long the request can take. There is no SDK-wide default timeout.
+Set `ZIPH_API_KEY` in your server environment. Reuse the client and set a context
+deadline for sends; the SDK has no default timeout.
 
 ```go
 package main
@@ -59,10 +62,9 @@ root, without `/v1`; the default is `https://api.ziph.dev`. Redirects are reject
 
 ### Idempotency and errors
 
-Every send requires a nonblank `IdempotencyKey`, sent only as the
-`Idempotency-Key` header. The API enforces its 255-byte limit. Use a new key per
-logical message. After a timeout, network error, or uncertain outcome, retry only
-with the **same key and unchanged input**. The SDK does not automatically retry.
+Every send requires an `IdempotencyKey`. Use a new key per logical message.
+After a timeout or uncertain outcome, retry only with the **same key and
+unchanged input**. The SDK does not automatically retry.
 
 Valid API error responses return `*ziph.Error`, carrying `Status`, `Code`,
 `Message`, and `Meta` (including the request ID). Match codes rather than parsing
@@ -80,10 +82,8 @@ if errors.As(err, &apiErr) {
 }
 ```
 
-Import `errors` from the standard library for this example. Unknown future API
-codes are preserved. Network and cancellation errors remain ordinary transport
-errors, not `*ziph.Error`; context cancellation is detectable with `errors.Is`.
-Malformed error envelopes and invalid JSON responses return non-API errors.
+Import `errors` from the standard library. Transport errors and malformed
+responses are not `*ziph.Error`; use `errors.Is` for context cancellation.
 
 ## Actions, images, and menus
 
@@ -97,14 +97,11 @@ Only use the fields belonging to each action type:
 | `ActionTypeCopy` | `Label`, `Code` |
 | `ActionTypeCall` | `Label`, `PhoneNumber` (international +digits) |
 
-Use 1–3 actions. Reply IDs must be unique within the message and contain 1–128
-UTF-8 bytes. Labels allow 1–25 characters. Required values must be nonblank and
-contain no control characters. URL, copy, and call actions do not emit click
-webhooks.
+Use 1–3 actions with unique reply IDs. URL, copy, and call actions do not emit
+click webhooks. See the [API docs](https://ziph.dev/docs) for content limits.
 
 `SendImage` sets WhatsApp automatically. Use a public JPEG or PNG URL, up to
-5 MiB, accessible without redirects. Put accompanying text in `Image.Caption`
-(up to 4096 bytes), not top-level text:
+5 MiB, accessible without redirects. Put accompanying text in `Image.Caption`:
 
 ```go
 result, err := client.SendImage(ctx, ziph.SendImageInput{
@@ -137,44 +134,59 @@ result, err := client.SendMenu(ctx, ziph.SendMenuInput{
 ```
 
 For groups, replace `Options` with `Groups: []ziph.MenuGroup{...}`, where each
-group has a `Label` and `Options`. Menus allow 1–10 options total, with unique
-1–128 byte IDs. Opener labels allow 1–20 characters; group/option labels allow
-1–24, and descriptions up to 72. Required values must be nonblank and contain no
-control characters. Menus cannot be combined with actions or images.
+group has a `Label` and `Options`. Menus allow 1–10 options total with unique IDs
+and cannot be combined with actions or images.
 
-The SDK leaves content limits and combinations to API validation. Nil `Actions`,
-`MessageMenu.Options`, and `MessageMenu.Groups` slices are omitted; explicitly
-empty slices are sent as empty arrays and rejected by the API. Each group's
-required `Options` must be nonempty. Leave unused fields unset. Interactive
-rendering is experimental and depends on the recipient's WhatsApp client;
-acceptance does not guarantee rendering.
+Content validation is handled by the API. Leave unused slices nil; explicitly
+empty slices are sent as empty arrays. Interactive rendering is experimental
+and depends on the recipient's WhatsApp client.
 
 ## Incoming webhooks
 
-Decode a verified payload into `MessageReceivedEvent`. Its `Message` contains
-sender information and an optional `*Selection` for reply actions or menus.
-Selections use `SelectionSourceButtons` (`"buttons"`, not `"actions"`) or
-`SelectionSourceMenu`. Ordinary text has a nil selection. The selected label is
-also in `Message.Text`.
+Call `VerifyWebhook(body, headers, signingSecret)` before decoding. Use the
+endpoint's signing secret, **not your API key**, and the exact raw request body:
 
-`SenderPhone`, `SenderName`, `SenderLID`, and `QuotedProviderMessageID` are empty
-when absent. Check `SenderPhone` before using it as a recipient: `Sender` and
-`SenderLID` may be opaque WhatsApp addresses, and `SenderName` is unverified.
+```go
+func handleWebhook(w http.ResponseWriter, r *http.Request) {
+    // Choose a body limit appropriate for your endpoint.
+    r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+    body, err := io.ReadAll(r.Body)
+    if err != nil {
+        http.Error(w, "Invalid body", http.StatusBadRequest)
+        return
+    }
 
-These structs do not verify signatures or validate event contents. Before
-parsing, verify HMAC-SHA256 over the exact `X-Ziph-Timestamp + "." + raw body`
-using the endpoint signing secret. Compare against the hex digest after
-`sha256=` in `X-Ziph-Signature` in constant time, enforce timestamp freshness,
-validate the event, and deduplicate event IDs before business actions.
+    if err := ziph.VerifyWebhook(body, r.Header, signingSecret); err != nil {
+        http.Error(w, "Invalid webhook", http.StatusBadRequest)
+        return
+    }
+
+    var event ziph.MessageReceivedEvent
+    if err := json.Unmarshal(body, &event); err != nil {
+        http.Error(w, "Invalid JSON", http.StatusBadRequest)
+        return
+    }
+
+    // Validate the event type/version and contents, deduplicate event.ID,
+    // and durably hand off work before acknowledging the webhook.
+    w.WriteHeader(http.StatusNoContent)
+}
+```
+
+Import `encoding/json`, `io`, and `net/http` alongside the SDK. Load
+`signingSecret` from server configuration and reject missing values at startup.
+
+Verification checks HMAC-SHA256 and rejects delivery timestamps more than five
+minutes in the past or future. Keep your clock synchronized. It does not decode
+JSON, validate event contents, or prevent duplicates within that window: validate
+and deduplicate events before processing. Do not parse/reserialize the body
+before verification.
+
+`MessageReceivedEvent.Message.Selection` contains reply action or menu selections
+and is nil for ordinary text. Use `SenderPhone` as a recipient only when present;
+`Sender` and `SenderLID` may be opaque addresses, and `SenderName` is unverified.
 
 ## Development
 
 Run `go test -race ./...` and `go vet ./...`. Tests use local HTTP fixtures and
 do not send real messages or require credentials.
-
-### Changes from the initial scaffold
-
-`SendMessage(ctx, key, payload)` is now `SendMessage(ctx, SendMessageInput{...})`;
-put the key in `IdempotencyKey`. `Image`, `Menu`, and response `Data` are concrete
-types instead of `any`. API failures are returned as errors rather than through
-a successful envelope's `Error` field.
