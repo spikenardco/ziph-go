@@ -8,7 +8,7 @@ Supports text, WhatsApp images and menus, and incoming webhook verification.
 ## Install
 
 ```sh
-go get github.com/spikenardco/ziph-go@v0.2.0
+go get github.com/spikenardco/ziph-go@v0.2.1
 ```
 
 ## Quick start
@@ -114,6 +114,11 @@ result, err := client.SendImage(ctx, ziph.SendImageInput{
     IdempotencyKey: "receipt-123",
 })
 ```
+
+For image bytes, replace `URL` with `Base64: base64.StdEncoding.EncodeToString(imageBytes)`
+(import `encoding/base64`). PNG/JPEG data URLs also work. A non-empty `URL` takes
+precedence over `Base64`. The image limit is 5 MiB decoded; the request limit is
+8 MiB of JSON.
 
 `SendMenu` also sets WhatsApp automatically. Provide nonblank text and exactly
 one of flat `Options` or labeled `Groups`:

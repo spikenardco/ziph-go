@@ -14,6 +14,9 @@ import (
 
 func TestSendMethods(t *testing.T) {
 	channelID := "channel-42"
+
+	const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aX1sAAAAASUVORK5CYII="
+
 	tests := []struct {
 		name string
 		send func(*ziph.Client) (*ziph.MessageEnvelope, error)
@@ -66,6 +69,47 @@ func TestSendMethods(t *testing.T) {
 				})
 			},
 			body: `{"to":"+23276123456","channel_type":"whatsapp","channel_id":"channel-42","image":{"url":"https://example.com/image.png","caption":"Receipt"},"actions":[{"type":"copy","label":"Copy","code":"SAVE42"},{"type":"call","label":"Call","phone_number":"+23276987654"}]}`,
+		},
+		{
+			name: "Base64 image with caption and reply action",
+
+			send: func(c *ziph.Client) (*ziph.MessageEnvelope, error) {
+				return c.SendImage(t.Context(), ziph.SendImageInput{
+					To:             "+23276123456",
+					IdempotencyKey: "order-42",
+					Image:          ziph.MessageImage{Base64: png, Caption: "Receipt"},
+					Actions:        []ziph.MessageAction{{ID: "confirm", Label: "Confirm"}},
+				})
+			},
+
+			body: `{"to":"+23276123456","channel_type":"whatsapp","image":{"base64":"` + png + `","caption":"Receipt"},"actions":[{"id":"confirm","label":"Confirm"}]}`,
+		},
+		{
+			name: "generic send preserves image data URL",
+
+			send: func(c *ziph.Client) (*ziph.MessageEnvelope, error) {
+				return c.SendMessage(t.Context(), ziph.SendMessageInput{
+					To:             "+23276123456",
+					ChannelType:    ziph.ChannelTypeWhatsApp,
+					IdempotencyKey: "order-42",
+					Image:          &ziph.MessageImage{Base64: "data:image/png;base64," + png},
+				})
+			},
+
+			body: `{"to":"+23276123456","channel_type":"whatsapp","image":{"base64":"data:image/png;base64,` + png + `"}}`,
+		},
+		{
+			name: "image sources passed through for API precedence",
+
+			send: func(c *ziph.Client) (*ziph.MessageEnvelope, error) {
+				return c.SendImage(t.Context(), ziph.SendImageInput{
+					To:             "+23276123456",
+					IdempotencyKey: "order-42",
+					Image:          ziph.MessageImage{URL: "https://example.com/image.png", Base64: png},
+				})
+			},
+
+			body: `{"to":"+23276123456","channel_type":"whatsapp","image":{"url":"https://example.com/image.png","base64":"` + png + `"}}`,
 		},
 		{
 			name: "flat menu",

@@ -57,10 +57,13 @@ type MessageAction struct {
 	PhoneNumber string     `json:"phone_number,omitempty"`
 }
 
-// MessageImage references a public JPEG or PNG, up to 5 MiB, without redirects.
+// MessageImage supplies a JPEG or PNG up to 5 MiB decoded via URL or Base64.
+// URL must be public without redirects and takes precedence when non-empty.
+// Base64 accepts standard padded encoding or a matching PNG/JPEG data URL.
 // Use Caption (up to 4096 bytes) instead of top-level Text.
 type MessageImage struct {
-	URL     string `json:"url"`
+	URL     string `json:"url,omitempty"`
+	Base64  string `json:"base64,omitempty"`
 	Caption string `json:"caption,omitempty"`
 }
 
