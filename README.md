@@ -9,7 +9,7 @@ webhook verification, and temporary media downloads.
 ## Install
 
 ```sh
-go get github.com/spikenardco/ziph-go@v0.3.0
+go get github.com/spikenardco/ziph-go@v0.2.2
 ```
 
 ## Quick start
