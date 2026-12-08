@@ -3,12 +3,13 @@
 A server-side Go SDK for sending WhatsApp and SMS messages with
 [Ziph](https://ziph.dev). No third-party dependencies. Requires Go 1.24 or newer.
 
-Supports text, WhatsApp images and menus, and incoming webhook verification.
+Supports text, WhatsApp images, documents, audio/voice notes, menus, incoming
+webhook verification, and temporary media downloads.
 
 ## Install
 
 ```sh
-go get github.com/spikenardco/ziph-go@v0.2.1
+go get github.com/spikenardco/ziph-go@v0.3.0
 ```
 
 ## Quick start
@@ -120,6 +121,35 @@ For image bytes, replace `URL` with `Base64: base64.StdEncoding.EncodeToString(i
 precedence over `Base64`. The image limit is 5 MiB decoded; the request limit is
 8 MiB of JSON.
 
+`SendDocument` sends one PDF up to 10 MiB from a direct public HTTP(S) URL.
+`Filename` defaults to `document.pdf`:
+
+```go
+result, err := client.SendDocument(ctx, ziph.SendDocumentInput{
+    To: "+23276123456",
+    Document: ziph.MessageDocument{
+        URL:      "https://example.com/invoice.pdf",
+        Filename: "invoice-42.pdf",
+        Caption:  "Your invoice",
+    },
+    IdempotencyKey: "invoice-42",
+})
+```
+
+`SendAudio` sends MP3 or Ogg/Opus audio up to 10 MiB. Set `VoiceNote` for a voice
+note, which requires Ogg/Opus. Audio has no caption:
+
+```go
+result, err := client.SendAudio(ctx, ziph.SendAudioInput{
+    To:             "+23276123456",
+    Audio:          ziph.MessageAudio{URL: "https://example.com/update.ogg", VoiceNote: true},
+    IdempotencyKey: "update-42",
+})
+```
+
+Send each document or audio attachment on its own, without `Text`, actions, a
+menu, or another attachment. The API validates content and combinations.
+
 `SendMenu` also sets WhatsApp automatically. Provide nonblank text and exactly
 one of flat `Options` or labeled `Groups`:
 
@@ -190,6 +220,14 @@ before verification.
 `MessageReceivedEvent.Message.Selection` contains reply action or menu selections
 and is nil for ordinary text. Use `SenderPhone` as a recipient only when present;
 `Sender` and `SenderLID` may be opaque addresses, and `SenderName` is unverified.
+
+`Message.Media` contains incoming images, audio/voice notes, videos, and
+documents. Captions are in `Media.Caption` and `Text` is empty. Successful files
+include `ID` and `ExpiresAt`; download them before expiry with
+`client.DownloadMedia(ctx, media.ID)` using an API key from the receiving
+channel's workspace. Missing or expired files return `*ziph.Error` with
+`ErrorCodeNotFound`. Failed downloads include `Media.Error` instead of an ID.
+Treat attachment metadata and contents as untrusted.
 
 ## Development
 

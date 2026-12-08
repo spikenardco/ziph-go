@@ -113,6 +113,28 @@ func TestMessageReceivedEvent(t *testing.T) {
 				Selection: &ziph.Selection{Source: ziph.SelectionSourceMenu, ID: "support", Label: "Support"},
 			},
 		},
+		{
+			name:    "downloadable document",
+			message: `{"provider_message_id":"wa-10","sender":"123@lid","conversation":"123@lid","text":"","media":{"id":"d33db059-2c0d-4725-b927-35434215ee31","type":"document","mime_type":"application/pdf","size":12345,"filename":"receipt.pdf","caption":"Your receipt","expires_at":"2026-12-04T17:00:00Z"}}`,
+			want: ziph.ReceivedMessage{
+				ProviderMessageID: "wa-10", Sender: "123@lid", Conversation: "123@lid",
+				Media: &ziph.IncomingMedia{
+					ID: "d33db059-2c0d-4725-b927-35434215ee31", Type: ziph.MediaTypeDocument,
+					MIMEType: "application/pdf", Size: 12345, Filename: "receipt.pdf",
+					Caption: "Your receipt", ExpiresAt: "2026-12-04T17:00:00Z",
+				},
+			},
+		},
+		{
+			name:    "media download failure",
+			message: `{"provider_message_id":"wa-11","sender":"123@lid","conversation":"123@lid","text":"","media":{"type":"image","size":20000000,"error":"size_limit"}}`,
+			want: ziph.ReceivedMessage{
+				ProviderMessageID: "wa-11", Sender: "123@lid", Conversation: "123@lid",
+				Media: &ziph.IncomingMedia{
+					Type: ziph.MediaTypeImage, Size: 20000000, Error: ziph.MediaErrorSizeLimit,
+				},
+			},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -82,6 +82,40 @@ type Selection struct {
 	QuotedProviderMessageID string          `json:"quoted_provider_message_id,omitempty"`
 }
 
+type MediaType string
+
+const (
+	MediaTypeImage    MediaType = "image"
+	MediaTypeAudio    MediaType = "audio"
+	MediaTypeVideo    MediaType = "video"
+	MediaTypeDocument MediaType = "document"
+)
+
+// MediaErrorCode explains why an incoming attachment is not downloadable.
+type MediaErrorCode string
+
+const (
+	MediaErrorSizeLimit      MediaErrorCode = "size_limit"
+	MediaErrorStorageFull    MediaErrorCode = "storage_full"
+	MediaErrorDownloadFailed MediaErrorCode = "download_failed"
+	MediaErrorQueueFull      MediaErrorCode = "queue_full"
+)
+
+// IncomingMedia describes a temporary inbound attachment. Successful files have
+// ID and ExpiresAt; failed downloads have Error and no downloadable ID. Metadata
+// and file contents are untrusted. Download before ExpiresAt with DownloadMedia.
+type IncomingMedia struct {
+	ID        string         `json:"id,omitempty"`
+	Type      MediaType      `json:"type"`
+	MIMEType  string         `json:"mime_type,omitempty"`
+	Size      uint64         `json:"size"`
+	Filename  string         `json:"filename,omitempty"`
+	Caption   string         `json:"caption,omitempty"`
+	VoiceNote bool           `json:"voice_note,omitempty"`
+	ExpiresAt string         `json:"expires_at,omitempty"`
+	Error     MediaErrorCode `json:"error,omitempty"`
+}
+
 type ReceivedMessage struct {
 	ProviderMessageID string `json:"provider_message_id"`
 	// Sender is the original address; an @lid address is not a phone number.
@@ -92,9 +126,11 @@ type ReceivedMessage struct {
 	SenderPhone  string `json:"sender_phone,omitempty"`
 	SenderLID    string `json:"sender_lid,omitempty"`
 	Conversation string `json:"conversation"`
-	// Text contains incoming text or the selected action/menu label.
-	Text      string     `json:"text"`
-	Selection *Selection `json:"selection,omitempty"`
+	// Text contains incoming text or the selected action/menu label. It is empty
+	// for media; use Media.Caption instead.
+	Text      string         `json:"text"`
+	Selection *Selection     `json:"selection,omitempty"`
+	Media     *IncomingMedia `json:"media,omitempty"`
 }
 
 // MessageReceivedEvent describes a version 1 "message.received" webhook.

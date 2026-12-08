@@ -112,6 +112,38 @@ func TestSendMethods(t *testing.T) {
 			body: `{"to":"+23276123456","channel_type":"whatsapp","image":{"url":"https://example.com/image.png","base64":"` + png + `"}}`,
 		},
 		{
+			name: "document with filename and caption",
+			send: func(c *ziph.Client) (*ziph.MessageEnvelope, error) {
+				return c.SendDocument(t.Context(), ziph.SendDocumentInput{
+					To: "+23276123456", ChannelID: &channelID, IdempotencyKey: "order-42",
+					Document: ziph.MessageDocument{
+						URL: "https://example.com/invoice.pdf", Filename: "invoice-42.pdf", Caption: "Your invoice",
+					},
+				})
+			},
+			body: `{"to":"+23276123456","channel_type":"whatsapp","channel_id":"channel-42","document":{"url":"https://example.com/invoice.pdf","filename":"invoice-42.pdf","caption":"Your invoice"}}`,
+		},
+		{
+			name: "audio attachment omits false voice note",
+			send: func(c *ziph.Client) (*ziph.MessageEnvelope, error) {
+				return c.SendAudio(t.Context(), ziph.SendAudioInput{
+					To: "+23276123456", IdempotencyKey: "order-42",
+					Audio: ziph.MessageAudio{URL: "https://example.com/update.mp3"},
+				})
+			},
+			body: `{"to":"+23276123456","channel_type":"whatsapp","audio":{"url":"https://example.com/update.mp3"}}`,
+		},
+		{
+			name: "voice note",
+			send: func(c *ziph.Client) (*ziph.MessageEnvelope, error) {
+				return c.SendAudio(t.Context(), ziph.SendAudioInput{
+					To: "+23276123456", IdempotencyKey: "order-42",
+					Audio: ziph.MessageAudio{URL: "https://example.com/update.ogg", VoiceNote: true},
+				})
+			},
+			body: `{"to":"+23276123456","channel_type":"whatsapp","audio":{"url":"https://example.com/update.ogg","voice_note":true}}`,
+		},
+		{
 			name: "flat menu",
 			send: func(c *ziph.Client) (*ziph.MessageEnvelope, error) {
 				return c.SendMenu(t.Context(), ziph.SendMenuInput{

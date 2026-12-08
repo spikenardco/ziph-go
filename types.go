@@ -67,6 +67,25 @@ type MessageImage struct {
 	Caption string `json:"caption,omitempty"`
 }
 
+// MessageDocument supplies one PDF up to 10 MiB from a direct public HTTP(S) URL.
+// Filename is optional and defaults to document.pdf. Caption allows up to 4096
+// bytes. Documents cannot be combined with text, actions, a menu, or another
+// attachment.
+type MessageDocument struct {
+	URL      string `json:"url"`
+	Filename string `json:"filename,omitempty"`
+	Caption  string `json:"caption,omitempty"`
+}
+
+// MessageAudio supplies MP3 or Ogg/Opus audio up to 10 MiB from a direct public
+// HTTP(S) URL. Set VoiceNote for a voice note, which requires Ogg/Opus. Audio
+// has no caption and cannot be combined with text, actions, a menu, or another
+// attachment.
+type MessageAudio struct {
+	URL       string `json:"url"`
+	VoiceNote bool   `json:"voice_note,omitempty"`
+}
+
 type MenuOption struct {
 	ID          string `json:"id"`
 	Label       string `json:"label"`
@@ -87,19 +106,21 @@ type MessageMenu struct {
 	Groups  []MenuGroup  `json:"groups,omitzero"`
 }
 
-// SendMessageInput supports SMS text or WhatsApp text, image, or menu messages.
-// ChannelType is required. SMS is text-only and must omit ChannelID.
-// WhatsApp uses the default channel when ChannelID is nil.
+// SendMessageInput supports SMS text or WhatsApp text, image, document, audio,
+// or menu messages. ChannelType is required. SMS is text-only and must omit
+// ChannelID. WhatsApp uses the default channel when ChannelID is nil.
 // Content and combinations are validated by the API, not the SDK.
 type SendMessageInput struct {
-	To             string          `json:"to"`
-	ChannelType    ChannelType     `json:"channel_type"`
-	ChannelID      *string         `json:"channel_id,omitempty"`
-	Text           string          `json:"text,omitempty"`
-	Actions        []MessageAction `json:"actions,omitzero"`
-	Image          *MessageImage   `json:"image,omitempty"`
-	Menu           *MessageMenu    `json:"menu,omitempty"`
-	IdempotencyKey string          `json:"-"`
+	To             string           `json:"to"`
+	ChannelType    ChannelType      `json:"channel_type"`
+	ChannelID      *string          `json:"channel_id,omitempty"`
+	Text           string           `json:"text,omitempty"`
+	Actions        []MessageAction  `json:"actions,omitzero"`
+	Image          *MessageImage    `json:"image,omitempty"`
+	Document       *MessageDocument `json:"document,omitempty"`
+	Audio          *MessageAudio    `json:"audio,omitempty"`
+	Menu           *MessageMenu     `json:"menu,omitempty"`
+	IdempotencyKey string           `json:"-"`
 }
 
 type SendTextInput struct {
@@ -117,6 +138,20 @@ type SendImageInput struct {
 	Image          MessageImage    `json:"image"`
 	Actions        []MessageAction `json:"actions,omitzero"`
 	IdempotencyKey string          `json:"-"`
+}
+
+type SendDocumentInput struct {
+	To             string          `json:"to"`
+	ChannelID      *string         `json:"channel_id,omitempty"`
+	Document       MessageDocument `json:"document"`
+	IdempotencyKey string          `json:"-"`
+}
+
+type SendAudioInput struct {
+	To             string       `json:"to"`
+	ChannelID      *string      `json:"channel_id,omitempty"`
+	Audio          MessageAudio `json:"audio"`
+	IdempotencyKey string       `json:"-"`
 }
 
 type SendMenuInput struct {
