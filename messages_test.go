@@ -72,7 +72,6 @@ func TestSendMethods(t *testing.T) {
 		},
 		{
 			name: "Base64 image with caption and reply action",
-
 			send: func(c *ziph.Client) (*ziph.MessageEnvelope, error) {
 				return c.SendImage(t.Context(), ziph.SendImageInput{
 					To:             "+23276123456",
@@ -81,12 +80,10 @@ func TestSendMethods(t *testing.T) {
 					Actions:        []ziph.MessageAction{{ID: "confirm", Label: "Confirm"}},
 				})
 			},
-
 			body: `{"to":"+23276123456","channel_type":"whatsapp","image":{"base64":"` + png + `","caption":"Receipt"},"actions":[{"id":"confirm","label":"Confirm"}]}`,
 		},
 		{
 			name: "generic send preserves image data URL",
-
 			send: func(c *ziph.Client) (*ziph.MessageEnvelope, error) {
 				return c.SendMessage(t.Context(), ziph.SendMessageInput{
 					To:             "+23276123456",
@@ -95,12 +92,10 @@ func TestSendMethods(t *testing.T) {
 					Image:          &ziph.MessageImage{Base64: "data:image/png;base64," + png},
 				})
 			},
-
 			body: `{"to":"+23276123456","channel_type":"whatsapp","image":{"base64":"data:image/png;base64,` + png + `"}}`,
 		},
 		{
 			name: "image sources passed through for API precedence",
-
 			send: func(c *ziph.Client) (*ziph.MessageEnvelope, error) {
 				return c.SendImage(t.Context(), ziph.SendImageInput{
 					To:             "+23276123456",
@@ -108,7 +103,6 @@ func TestSendMethods(t *testing.T) {
 					Image:          ziph.MessageImage{URL: "https://example.com/image.png", Base64: png},
 				})
 			},
-
 			body: `{"to":"+23276123456","channel_type":"whatsapp","image":{"url":"https://example.com/image.png","base64":"` + png + `"}}`,
 		},
 		{
@@ -169,46 +163,59 @@ func TestSendMethods(t *testing.T) {
 			body: `{"to":"+23276123456","channel_type":"whatsapp","text":"Choose","menu":{"label":"Services","groups":[{"label":"Orders","options":[{"id":"track","label":"Track"}]},{"label":"Help","options":[{"id":"support","label":"Support"}]}]}}`,
 		},
 	}
+
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
+
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.Method != http.MethodPost || r.URL.Path != "/v1/messages" {
 					t.Errorf("request = %s %s", r.Method, r.URL.Path)
 				}
+
 				if r.Header.Get("Authorization") != "Bearer test-key" ||
 					r.Header.Get("Content-Type") != "application/json" ||
 					r.Header.Get("Idempotency-Key") != "order-42" {
 					t.Errorf("unexpected headers: %v", r.Header)
 				}
+
 				var got, want any
+
 				if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
 					t.Error(err)
 				}
+
 				if err := json.Unmarshal([]byte(tt.body), &want); err != nil {
 					t.Error(err)
 				}
+
 				if !reflect.DeepEqual(got, want) {
 					t.Errorf("body = %#v, want %#v", got, want)
 				}
+
 				w.WriteHeader(http.StatusAccepted)
 				fmt.Fprint(w, `{"data":{"id":"msg-42","channel_id":null,"channel_type":"sms","recipient_masked":"+23276****56","status":"accepted","provider_message_id":"provider-7","failure_code":null,"created_at":"2026-12-01T09:00:00Z","updated_at":"2026-12-01T09:00:01Z"},"meta":{"request_id":"req-42","timestamp":"2026-12-01T09:00:02Z"}}`)
 			}))
 			defer server.Close()
+
 			client, err := ziph.NewClient("test-key", ziph.WithBaseURL(server.URL+"///"))
 			if err != nil {
 				t.Fatal(err)
 			}
+
 			result, err := tt.send(client)
 			if err != nil {
 				t.Fatal(err)
 			}
+
 			providerMessageID := "provider-7"
+
 			want := ziph.Message{
 				ID: "msg-42", ChannelType: ziph.ChannelTypeSMS, RecipientMasked: "+23276****56",
 				Status: ziph.MessageStatusAccepted, ProviderMessageID: &providerMessageID,
 				CreatedAt: "2026-12-01T09:00:00Z", UpdatedAt: "2026-12-01T09:00:01Z",
 			}
+
 			if !reflect.DeepEqual(result.Data, want) || result.Meta.RequestID != "req-42" || result.Meta.Timestamp != "2026-12-01T09:00:02Z" {
 				t.Errorf("response = %+v, want data %+v and request metadata", result, want)
 			}
@@ -218,15 +225,18 @@ func TestSendMethods(t *testing.T) {
 
 func TestSendMessageRejectsBlankKey(t *testing.T) {
 	t.Parallel()
+
 	client, err := ziph.NewClient("test-key")
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	for _, tt := range []struct{ name, key string }{{"empty", ""}, {"whitespace", " \t\n"}} {
 		t.Run(tt.name, func(t *testing.T) {
 			// A canceled context distinguishes local validation from an HTTP attempt.
 			ctx, cancel := context.WithCancel(t.Context())
 			cancel()
+
 			_, err := client.SendMessage(ctx, ziph.SendMessageInput{IdempotencyKey: tt.key})
 			if err == nil || err.Error() != "ziph: idempotency key must not be empty" {
 				t.Fatalf("error = %v", err)

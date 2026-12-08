@@ -17,20 +17,25 @@ import (
 
 func TestVerifyWebhook(t *testing.T) {
 	t.Parallel()
+
 	const secret = "test-endpoint-secret"
 	const body = "{\n  \"text\": \"Hello, 世界\"\n}\n"
+
 	now := strconv.FormatInt(time.Now().Unix(), 10)
 	signed := func(timestamp, payload string) http.Header {
 		mac := hmac.New(sha256.New, []byte(secret))
 		mac.Write([]byte(timestamp + "." + payload))
+
 		return http.Header{
 			"X-Ziph-Timestamp": {timestamp},
 			"X-Ziph-Signature": {"sha256=" + hex.EncodeToString(mac.Sum(nil))},
 		}
 	}
+
 	valid := signed(now, body)
 	tampered := valid.Clone()
 	tampered.Set("X-Ziph-Timestamp", "0"+now)
+
 	type testCase struct {
 		name    string
 		body    string
@@ -38,6 +43,7 @@ func TestVerifyWebhook(t *testing.T) {
 		headers http.Header
 		wantErr bool
 	}
+
 	tests := []testCase{
 		{"valid", body, secret, valid, false},
 		{"leading zero signed verbatim", body, secret, signed("0"+now, body), false},
@@ -50,26 +56,35 @@ func TestVerifyWebhook(t *testing.T) {
 		{"blank secret", body, " \t", valid, true},
 		{"no headers", body, secret, nil, true},
 	}
+
 	for _, offset := range []int64{-301, -299, 299, 301} {
 		timestamp := strconv.FormatInt(time.Now().Unix()+offset, 10)
 		tests = append(tests, testCase{"timestamp offset " + strconv.FormatInt(offset, 10), body, secret, signed(timestamp, body), offset < -300 || offset > 300})
 	}
+
 	for _, timestamp := range []string{"", "-1", "+123", "123.5", " 123", "9223372036854775808", "9223372036854775807"} {
 		tests = append(tests, testCase{"invalid timestamp " + timestamp, body, secret, signed(timestamp, body), true})
 	}
+
 	for _, signature := range []string{"", "sha256=deadbeef", "sha256=" + strings.Repeat("g", 64), "sha256=" + strings.Repeat("A", 64), strings.Repeat("a", 64)} {
 		headers := valid.Clone()
 		headers.Set("X-Ziph-Signature", signature)
+
 		tests = append(tests, testCase{"invalid signature " + signature, body, secret, headers, true})
 	}
+
 	for _, header := range []string{"X-Ziph-Timestamp", "X-Ziph-Signature"} {
 		headers := valid.Clone()
 		headers.Add(header, headers.Get(header))
+
 		tests = append(tests, testCase{"duplicate " + header, body, secret, headers, true})
+
 		headers = valid.Clone()
 		headers.Del(header)
+
 		tests = append(tests, testCase{"missing " + header, body, secret, headers, true})
 	}
+
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			if err := ziph.VerifyWebhook([]byte(tt.body), tt.headers, tt.secret); (err != nil) != tt.wantErr {
@@ -81,6 +96,7 @@ func TestVerifyWebhook(t *testing.T) {
 
 func TestMessageReceivedEvent(t *testing.T) {
 	t.Parallel()
+
 	tests := []struct {
 		name    string
 		message string
@@ -136,17 +152,21 @@ func TestMessageReceivedEvent(t *testing.T) {
 			},
 		},
 	}
+
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			body := `{"version":1,"id":"event-42","event":"message.received","channel_id":"channel-42","timestamp":"2026-12-01T09:00:00Z","message":` + tt.message + `}`
+
 			var event ziph.MessageReceivedEvent
 			if err := json.Unmarshal([]byte(body), &event); err != nil {
 				t.Fatal(err)
 			}
+
 			want := ziph.MessageReceivedEvent{
 				Version: 1, ID: "event-42", Event: "message.received", ChannelID: "channel-42",
 				Timestamp: "2026-12-01T09:00:00Z", Message: tt.want,
 			}
+
 			if !reflect.DeepEqual(event, want) {
 				t.Errorf("event = %+v, want %+v", event, want)
 			}

@@ -90,10 +90,12 @@ func (c *Client) SendMessage(ctx context.Context, input SendMessageInput) (*Mess
 	}
 
 	var envelope MessageEnvelope
+
 	decoder := json.NewDecoder(resp.Body)
 	if err := decoder.Decode(&envelope); err != nil {
 		return nil, fmt.Errorf("ziph: decoding response: %w", err)
 	}
+
 	if decoder.Decode(new(any)) != io.EOF {
 		return nil, fmt.Errorf("ziph: decoding response: expected exactly one JSON value")
 	}
@@ -123,11 +125,14 @@ func decodeAPIError(resp *http.Response) error {
 	}
 
 	meta := &Meta{Timestamp: *body.Meta.Timestamp}
+
 	if body.Meta.RequestID != nil {
 		var requestID *string
+
 		if err := json.Unmarshal(body.Meta.RequestID, &requestID); err != nil || requestID == nil {
 			return fmt.Errorf("ziph: invalid API response (HTTP %d)", resp.StatusCode)
 		}
+
 		meta.RequestID = *requestID
 	}
 
